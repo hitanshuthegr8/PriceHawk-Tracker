@@ -6,6 +6,12 @@
 .pnp.js
 .env
 
+# Python
+/scraper/venv
+/scraper/__pycache__
+*.pyc
+*.pyo
+
 # testing
 /coverage
 

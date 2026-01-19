@@ -1,85 +1,191 @@
 "use server"
 
-import axios from 'axios';
-import * as cheerio from 'cheerio';
-import { extractCurrency, extractDescription, extractPrice } from '../utils';
+import { spawn } from 'child_process';
+import path from 'path';
+import { existsSync } from 'fs';
 
-export async function scrapeAmazonProduct(url: string) {
-  if(!url) return;
+interface ScrapedProduct {
+  url: string;
+  title: string;
+  currentPrice: number;
+  originalPrice: number;
+  currency: string;
+  image: string;
+  discountRate: number;
+  category: string;
+  reviewsCount: number;
+  stars: number;
+  isOutOfStock: boolean;
+  description: string;
+  lowestPrice: number;
+  highestPrice: number;
+  averagePrice: number;
+  priceHistory: any[];
+}
 
-  // BrightData proxy configuration
-  const username = String(process.env.BRIGHT_DATA_USERNAME);
-  const password = String(process.env.BRIGHT_DATA_PASSWORD);
-  const port = 22225;
-  const session_id = (1000000 * Math.random()) | 0;
+interface ScraperResult {
+  success: boolean;
+  data?: ScrapedProduct;
+  error?: string;
+}
 
-  const options = {
-    auth: {
-      username: `${username}-session-${session_id}`,
-      password,
-    },
-    host: 'brd.superproxy.io',
-    port,
-    rejectUnauthorized: false,
+/**
+ * Get the Python executable path (venv or system)
+ */
+function getPythonPath(): string {
+  const venvPython = path.join(process.cwd(), 'scraper', 'venv', 'Scripts', 'python.exe');
+  if (existsSync(venvPython)) {
+    return venvPython;
   }
+  // Fallback to system Python
+  return 'python';
+}
 
-  try {
-    // Fetch the product page
-    const response = await axios.get(url, options);
-    const $ = cheerio.load(response.data);
+/**
+ * Execute the Python Selenium scraper
+ */
+async function executePythonScraper(url: string, headless: boolean = false): Promise<ScraperResult> {
+  return new Promise((resolve) => {
+    const scraperPath = path.join(process.cwd(), 'scraper', 'amazon_scraper.py');
+    const pythonPath = getPythonPath();
 
-    // Extract the product title
-    const title = $('#productTitle').text().trim();
-    const currentPrice = extractPrice(
-      $('.priceToPay span.a-price-whole'),
-      $('.a.size.base.a-color-price'),
-      $('.a-button-selected .a-color-base'),
-    );
+    console.log('🐍 Launching Python Selenium scraper...');
+    console.log(`📂 Python: ${pythonPath}`);
+    console.log(`📂 Scraper: ${scraperPath}`);
+    console.log(`🔗 URL: ${url}`);
+    console.log(`👁️ Headless: ${headless}`);
 
-    const originalPrice = extractPrice(
-      $('#priceblock_ourprice'),
-      $('.a-price.a-text-price span.a-offscreen'),
-      $('#listPrice'),
-      $('#priceblock_dealprice'),
-      $('.a-size-base.a-color-price')
-    );
-
-    const outOfStock = $('#availability span').text().trim().toLowerCase() === 'currently unavailable';
-
-    const images = 
-      $('#imgBlkFront').attr('data-a-dynamic-image') || 
-      $('#landingImage').attr('data-a-dynamic-image') ||
-      '{}'
-
-    const imageUrls = Object.keys(JSON.parse(images));
-
-    const currency = extractCurrency($('.a-price-symbol'))
-    const discountRate = $('.savingsPercentage').text().replace(/[-%]/g, "");
-
-    const description = extractDescription($)
-
-    // Construct data object with scraped information
-    const data = {
-      url,
-      currency: currency || '$',
-      image: imageUrls[0],
-      title,
-      currentPrice: Number(currentPrice) || Number(originalPrice),
-      originalPrice: Number(originalPrice) || Number(currentPrice),
-      priceHistory: [],
-      discountRate: Number(discountRate),
-      category: 'category',
-      reviewsCount:100,
-      stars: 4.5,
-      isOutOfStock: outOfStock,
-      description,
-      lowestPrice: Number(currentPrice) || Number(originalPrice),
-      highestPrice: Number(originalPrice) || Number(currentPrice),
-      averagePrice: Number(currentPrice) || Number(originalPrice),
+    const args = [scraperPath, url];
+    if (headless) {
+      args.push('--headless');
     }
 
-    return data;
-  } catch (error: any) {
-    console.log(error);
+    const pythonProcess = spawn(pythonPath, args, {
+      cwd: process.cwd(),
+      env: { ...process.env },
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    pythonProcess.stdout.on('data', (data) => {
+      stdout += data.toString();
+    });
+
+    pythonProcess.stderr.on('data', (data) => {
+      stderr += data.toString();
+      console.log('📋 Scraper:', data.toString().trim());
+    });
+
+    pythonProcess.on('close', (code) => {
+      console.log(`🏁 Scraper exited with code: ${code}`);
+
+      if (code !== 0 && !stdout.includes('"success"')) {
+        resolve({
+          success: false,
+          error: `Scraper failed (code ${code}): ${stderr}`,
+        });
+        return;
+      }
+
+      try {
+        // Find JSON in output (might have log lines before it)
+        const jsonMatch = stdout.match(/\{[\s\S]*"success"[\s\S]*\}/);
+        if (jsonMatch) {
+          const result = JSON.parse(jsonMatch[0]);
+          resolve(result);
+        } else {
+          resolve({
+            success: false,
+            error: 'No JSON output from scraper',
+          });
+        }
+      } catch (parseError: any) {
+        resolve({
+          success: false,
+          error: `Parse error: ${parseError.message}`,
+        });
+      }
+    });
+
+    pythonProcess.on('error', (error) => {
+      resolve({
+        success: false,
+        error: `Failed to start scraper: ${error.message}`,
+      });
+    });
+
+    // Timeout after 3 minutes
+    setTimeout(() => {
+      pythonProcess.kill('SIGTERM');
+      resolve({
+        success: false,
+        error: 'Scraper timeout (3 minutes)',
+      });
+    }, 180000);
+  });
+}
+
+/**
+ * Scrape an Amazon product page using Selenium
+ */
+export async function scrapeAmazonProduct(url: string): Promise<ScrapedProduct | null> {
+  if (!url) {
+    console.error('❌ No URL provided');
+    return null;
   }
+
+  if (!url.includes('amazon.')) {
+    throw new Error('Invalid Amazon URL');
+  }
+
+  console.log('🚀 Starting Amazon scrape...');
+
+  try {
+    // Try with visible browser first (better success rate)
+    let result = await executePythonScraper(url, false);
+
+    if (!result.success && result.error?.includes('timeout')) {
+      // If timeout, try headless as fallback
+      console.log('⏱️ Timeout, trying headless mode...');
+      result = await executePythonScraper(url, true);
+    }
+
+    if (!result.success || !result.data) {
+      throw new Error(result.error || 'Scraping failed');
+    }
+
+    console.log('✅ Scraped:', result.data.title?.substring(0, 50));
+    return result.data;
+
+  } catch (error: any) {
+    console.error('❌ Error:', error.message);
+    throw error;
+  }
+}
+
+/**
+ * Test scraper health
+ */
+export async function testScraperHealth(): Promise<{ success: boolean; message: string }> {
+  const pythonPath = getPythonPath();
+
+  return new Promise((resolve) => {
+    const proc = spawn(pythonPath, ['--version']);
+    let version = '';
+
+    proc.stdout.on('data', (data) => { version += data.toString(); });
+    proc.stderr.on('data', (data) => { version += data.toString(); });
+
+    proc.on('close', (code) => {
+      resolve({
+        success: code === 0,
+        message: code === 0 ? `Python: ${version.trim()}` : 'Python not available',
+      });
+    });
+
+    proc.on('error', () => {
+      resolve({ success: false, message: 'Python not installed' });
+    });
+  });
 }
