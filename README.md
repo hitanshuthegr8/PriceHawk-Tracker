@@ -18,10 +18,10 @@
 
 <!-- Status Badges -->
 <p>
-  <img src="https://img.shields.io/github/license/hitanshuthegr8/PriceHawk?style=flat-square&color=f59e0b"/>
-  <img src="https://img.shields.io/github/stars/hitanshuthegr8/PriceHawk?style=flat-square&color=f59e0b"/>
-  <img src="https://img.shields.io/github/forks/hitanshuthegr8/PriceHawk?style=flat-square&color=f59e0b"/>
-  <img src="https://img.shields.io/github/issues/hitanshuthegr8/PriceHawk?style=flat-square&color=f59e0b"/>
+  <img src="https://img.shields.io/github/license/hitanshuthegr8/PriceHawk-Tracker?style=flat-square&color=f59e0b"/>
+  <img src="https://img.shields.io/github/stars/hitanshuthegr8/PriceHawk-Tracker?style=flat-square&color=f59e0b"/>
+  <img src="https://img.shields.io/github/forks/hitanshuthegr8/PriceHawk-Tracker?style=flat-square&color=f59e0b"/>
+  <img src="https://img.shields.io/github/issues/hitanshuthegr8/PriceHawk-Tracker?style=flat-square&color=f59e0b"/>
 </p>
 
 <!-- Animated Divider -->
@@ -106,7 +106,7 @@ Built with cutting-edge technology and a production-ready **Selenium scraper** t
 
 ```bash
 # Clone the repository
-git clone https://github.com/hitanshuthegr8/PriceHawk.git
+git clone https://github.com/hitanshuthegr8/PriceHawk-Tracker.git
 
 # Navigate to directory
 cd PriceHawk
@@ -209,7 +209,7 @@ venv\Scripts\python.exe amazon_scraper.py https://www.amazon.com/dp/B0D1XD1ZV3
 
 Contributions are **welcome**! 
 
-<a href="https://github.com/hitanshuthegr8/PriceHawk/fork">
+<a href="https://github.com/hitanshuthegr8/PriceHawk-Tracker/fork">
   <img src="https://img.shields.io/badge/Fork-Repository-f59e0b?style=for-the-badge&logo=github"/>
 </a>
 
@@ -234,8 +234,8 @@ Distributed under the MIT License. See `LICENSE` for more information.
 
 If you found this project useful, give it a ⭐!
 
-<a href="https://github.com/hitanshuthegr8/PriceHawk/stargazers">
-  <img src="https://img.shields.io/github/stars/hitanshuthegr8/PriceHawk?style=social" alt="Stars"/>
+<a href="https://github.com/hitanshuthegr8/PriceHawk-Tracker/stargazers">
+  <img src="https://img.shields.io/github/stars/hitanshuthegr8/PriceHawk-Tracker?style=social" alt="Stars"/>
 </a>
 
 ### 👨‍💻 Author
